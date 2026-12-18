@@ -41,6 +41,7 @@ spin = "spin.__main__:main"
 [project.optional-dependencies]
 lint = ["pre-commit == 4.6.2"]
 dev = ["changelist == 0.5"]
+bench = ["benchx >= 0.3"]
 
 [project.urls]
 homepage = "https://github.com/scientific-python/spin"
