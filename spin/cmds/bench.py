@@ -116,11 +116,27 @@ def _run_in(directory, cmd, what=None):
     return p
 
 
+def _prefix(where=None):
+    """Where the project sits inside its repository, "" when it is the root.
+
+    A project need not be the whole repository -- spin's own `example_pkg` is a
+    directory of the spin repository -- and a worktree is of the repository, so
+    the project is that same directory of the worktree.
+    """
+    p = _git("rev-parse", "--show-prefix", where=where)
+    if p.returncode != 0:
+        raise click.ClickException(
+            "Could not find the project within its repository; is this a git checkout?"
+        )
+    return p.stdout.decode("utf-8").strip()
+
+
 def _worktree(sha, root, source=None):
     """A checkout of `sha` under `root`, reused when it is already there.
 
     A worktree, so the checkout in hand is left alone: `--compare` must not
-    move the branch the caller is working on.
+    move the branch the caller is working on.  The repository's root is
+    returned, not the project's: see `_prefix`.
     """
     tree = Path(root).resolve() / sha[:12]
     if (tree / ".git").exists():
@@ -448,6 +464,7 @@ def bench(
         Path(worktree_dir).resolve() if worktree_dir else results_dir / "worktrees"
     )
     source = Path.cwd()
+    prefix = _prefix()
 
     click.secho(
         f"Comparing {names[0]} ({baseline_sha[:12]}) with "
@@ -465,7 +482,8 @@ def bench(
         click.secho(
             f"\n--- {side}: {name} ({sha[:12]}) ---", bold=True, fg="bright_green"
         )
-        tree = _worktree(sha, worktrees, source=source)
+        # The worktree is of the repository; the project is `prefix` within it.
+        tree = _worktree(sha, worktrees, source=source) / prefix
         if build:
             _build(tree, build_dir)
         sides.append(

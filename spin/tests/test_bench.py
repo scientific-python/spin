@@ -10,6 +10,7 @@ from click.testing import CliRunner
 
 from spin.cmds import bench, meson
 from spin.containers import DotDict
+from spin.tests.testutil import spin
 
 # A fake `bx` that records the argv, the cwd and the PYTHONPATH it was given.
 FAKE_BX = """#!{python}
@@ -247,6 +248,7 @@ def comparable(measurable, monkeypatch):
         tree.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(bench, "_commit_to_sha", lambda c, where=None: shas[c])
     monkeypatch.setattr(bench, "_dirty_working_dir", lambda where=None: False)
+    monkeypatch.setattr(bench, "_prefix", lambda where=None: "")
     monkeypatch.setattr(bench, "_worktree", lambda sha, root, source=None: trees[sha])
     monkeypatch.setattr(bench, "_build", lambda directory, build_dir: None)
     return trees
@@ -309,32 +311,18 @@ def test_compare_measures_each_side_from_its_own_build(comparable, fake_bx):
     ]
 
 
-def test_compare_warns_about_uncommitted_changes(measurable, fake_bx, monkeypatch):
+def test_compare_warns_about_uncommitted_changes(comparable, fake_bx, monkeypatch):
     """The contender is the commit checked out, so a dirty tree is not what runs."""
-    monkeypatch.setattr(
-        bench,
-        "_commit_to_sha",
-        lambda c, where=None: "b" * 40 if c == "HEAD" else "a" * 40,
-    )
     monkeypatch.setattr(bench, "_dirty_working_dir", lambda where=None: True)
-    monkeypatch.setattr(bench, "_worktree", lambda sha, root, source=None: measurable)
-    monkeypatch.setattr(bench, "_build", lambda directory, build_dir: None)
 
-    result = invoke("--compare")
+    result = invoke("--compare", "--rounds", "1")
+    assert result.exit_code == 0, result.output
     assert "uncommitted changes" in result.output
 
 
-def test_compare_is_quiet_when_the_tree_is_clean(measurable, fake_bx, monkeypatch):
-    monkeypatch.setattr(
-        bench,
-        "_commit_to_sha",
-        lambda c, where=None: "b" * 40 if c == "HEAD" else "a" * 40,
-    )
-    monkeypatch.setattr(bench, "_dirty_working_dir", lambda where=None: False)
-    monkeypatch.setattr(bench, "_worktree", lambda sha, root, source=None: measurable)
-    monkeypatch.setattr(bench, "_build", lambda directory, build_dir: None)
-
-    result = invoke("--compare")
+def test_compare_is_quiet_when_the_tree_is_clean(comparable, fake_bx):
+    result = invoke("--compare", "--rounds", "1")
+    assert result.exit_code == 0, result.output
     assert "uncommitted changes" not in result.output
 
 
@@ -351,3 +339,71 @@ def test_worktree_is_reused(repo, tmp_path):
 def test_worktree_reports_a_bad_revision(repo, tmp_path):
     with pytest.raises(click.ClickException, match="Could not add a worktree"):
         bench._worktree("c" * 40, tmp_path / "worktrees", source=repo)
+
+
+# --- a project inside a larger repository -------------------------------------
+
+
+def test_prefix_is_empty_at_the_repository_root(repo, monkeypatch):
+    monkeypatch.chdir(repo)
+    assert bench._prefix() == ""
+
+
+def test_prefix_names_a_project_in_a_subdirectory(repo, monkeypatch):
+    """spin's own `example_pkg` is a directory of the spin repository."""
+    (repo / "pkg").mkdir()
+    (repo / "pkg" / "pyproject.toml").write_text("")
+    git("add", "-A", where=repo)
+    git("commit", "-qm", "a project in a subdirectory", where=repo)
+    monkeypatch.chdir(repo / "pkg")
+    assert bench._prefix() == "pkg/"
+
+
+def test_prefix_outside_a_repository(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(click.ClickException, match="git checkout"):
+        bench._prefix()
+
+
+def test_compare_measures_the_project_not_the_repository_root(
+    measurable, fake_bx, monkeypatch
+):
+    """A worktree is of the repository, so the project is `prefix` within it."""
+    roots = {"a" * 40: measurable / "wt-base", "b" * 40: measurable / "wt-head"}
+    for root in roots.values():
+        (root / "pkg").mkdir(parents=True)
+    shas = {"main": "a" * 40, "HEAD": "b" * 40}
+    monkeypatch.setattr(bench, "_commit_to_sha", lambda c, where=None: shas[c])
+    monkeypatch.setattr(bench, "_dirty_working_dir", lambda where=None: False)
+    monkeypatch.setattr(bench, "_prefix", lambda where=None: "pkg/")
+    monkeypatch.setattr(bench, "_worktree", lambda sha, root, source=None: roots[sha])
+    monkeypatch.setattr(bench, "_build", lambda directory, build_dir: None)
+
+    invoke("--compare", "--rounds", "1")
+    assert [call["cwd"] for call in fake_bx()[:-1]] == [
+        str(roots["a" * 40] / "pkg"),
+        str(roots["b" * 40] / "pkg"),
+    ]
+
+
+# --- end to end, against spin's own example package ----------------------------
+
+requires_bx = pytest.mark.skipif(
+    shutil.which("bx") is None, reason="Skipped; benchx (`bx`) is not installed"
+)
+
+
+@requires_bx
+def test_bench_example_pkg(example_pkg):
+    """Does `spin bench` build the package and measure it?"""
+    p = spin("bench", "--quick")
+    assert b"bench_core.Core.time_echo" in p.stdout
+    # A parametrized benchmark is one case per combination, as asv names them.
+    assert b"bench_core.Repeated.time_echo_n [n=10]" in p.stdout
+
+
+@requires_bx
+def test_bench_example_pkg_filter(example_pkg):
+    p = spin("bench", "--quick", "-t", "Core.time_echo$")
+    assert b"bench_core.Core.time_echo" in p.stdout
+    assert b"Repeated.time_echo_n" not in p.stdout

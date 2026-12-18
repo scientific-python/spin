@@ -154,6 +154,20 @@ spin bench --compare v2.4.0 v2.4.3
 there, so the checkout in hand is left alone, then measures the two sides in
 alternation over several rounds and compares them with a paired statistic.
 
+Prefer `adapter = "asv"` for a project whose package sits at the root of the
+checkout, as `example_pkg` and NumPy do: benchx's `pyperf` adapter puts the
+checkout on `sys.path`, so the benchmarks would import the sources rather than
+the build. `pyperf` suits a `src/` layout, where the sources are not importable
+from the checkout root.
+
+`example_pkg/` in this repository has a suite to try it on:
+
+```
+cd example_pkg
+spin bench --quick
+spin bench --compare HEAD~1 HEAD
+```
+
 Configure it in `pyproject.toml`:
 
 ```toml

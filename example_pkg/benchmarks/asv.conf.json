@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "project": "example_pkg",
+  "project_url": "https://github.com/scientific-python/spin",
+  "benchmark_dir": "benchmarks",
+  "env_dir": ".asv/env",
+  "results_dir": ".asv/results",
+  "html_dir": ".asv/html"
+}
