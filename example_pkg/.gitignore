@@ -1,5 +1,6 @@
 build
 build-install
+build-bench
 .mesonpy-native-file.ini
 dist/
 doc/_build
