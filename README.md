@@ -23,6 +23,7 @@ Most of the Meson commands listed below should work "out of the box" for those.
 - [Built-in commands](#built-in-commands)
   - [Meson](#meson)
   - [Build (PEP 517 builder)](#build-pep-517-builder)
+  - [benchx (benchmarking)](#benchx-benchmarking)
   - [pip (Package Installer for Python)](#pip-package-installer-for-python)
   - [Meta (commands that operate on commands)](#meta-commands-that-operate-on-commands)
 - [🧪 Custom commands](#-custom-commands)
@@ -127,6 +128,54 @@ Available as `spin.cmds.build.*`:
 ```
 sdist      📦 Build a source distribution in `dist/`
 wheel      📦 Build a wheel distribution in `dist/`
+```
+
+### [benchx](https://benchx.dev) (benchmarking)
+
+Available as `spin.cmds.bench.*`:
+
+```
+bench      🏋 Run benchmarks with benchx
+```
+
+Needs benchx, which provides the `bx` command: `pip install benchx`, or
+`pip install 'spin[bench]'`. Benchmarks written for
+[asv](https://asv.readthedocs.io) are read as they are, so a project keeps the
+suite it already has; `pyperf` does the timing.
+
+```
+spin bench                        # measure this checkout
+spin bench -t bench_linalg        # only benchmarks matching a regex
+spin bench --compare              # main against HEAD
+spin bench --compare v2.4.0 v2.4.3
+```
+
+`--compare` checks each revision out into its own git worktree and builds it
+there, so the checkout in hand is left alone, then measures the two sides in
+alternation over several rounds and compares them with a paired statistic.
+
+Prefer `adapter = "asv"` for a project whose package sits at the root of the
+checkout, as `example_pkg` and NumPy do: benchx's `pyperf` adapter puts the
+checkout on `sys.path`, so the benchmarks would import the sources rather than
+the build. `pyperf` suits a `src/` layout, where the sources are not importable
+from the checkout root.
+
+`example_pkg/` in this repository has a suite to try it on:
+
+```
+cd example_pkg
+spin bench --quick
+spin bench --compare HEAD~1 HEAD
+```
+
+Configure it in `pyproject.toml`:
+
+```toml
+[tool.spin.bench]
+suite = "benchmarks"        # the benchmark directory, inside the checkout
+adapter = "asv"             # asv, pyperf, or google-benchmark
+rounds = 6                  # paired rounds per side, for --compare
+results_dir = "build-bench" # where results and the store go
 ```
 
 ### [pip](https://pip.pypa.io) (Package Installer for Python)

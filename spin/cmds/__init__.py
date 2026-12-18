@@ -1,3 +1,3 @@
-__all__ = ["meson"]
+__all__ = ["bench", "meson"]
 
-from . import meson
+from . import bench, meson

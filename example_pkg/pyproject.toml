@@ -13,6 +13,11 @@ requires = [
 [tool.spin]
 package = 'example_pkg'
 
+[tool.spin.bench]
+adapter = 'asv'
+suite = 'benchmarks'
+rounds = 4
+
 [tool.spin.commands]
 # If you don't need sections, you can also provide a list of commands under [tool.spin]:
 #
@@ -45,6 +50,9 @@ package = 'example_pkg'
   "spin.cmds.meson.lldb"
 ]
 "Extensions" = [".spin/cmds.py:example", ".spin/cmds.py:build_ext"]
+"Metrics" = [
+  "spin.cmds.bench.bench"
+]
 "Pip" = [
   "spin.cmds.pip.install"
 ]
